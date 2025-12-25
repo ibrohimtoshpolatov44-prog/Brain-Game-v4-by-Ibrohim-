@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <link rel="manifest" href="manifest.json">
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+  }
+</script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilimdon Pro v4 | 150 Savol</title>
+    <style>
+        :root { --main: #2563eb; --success: #22c55e; --danger: #ef4444; --bg: #f8fafc; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .card { background: white; width: 95%; max-width: 700px; padding: 30px; border-radius: 24px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); text-align: center; position: relative; }
+        .hidden { display: none; }
+        .btn { padding: 12px 24px; border: none; border-radius: 12px; cursor: pointer; font-size: 16px; font-weight: 600; transition: 0.2s; color: white; margin: 5px; }
+        .btn-start { background: var(--main); width: 100%; margin-top: 20px; }
+        .btn-stop { background: var(--danger); position: absolute; top: 20px; right: 20px; font-size: 12px; padding: 8px 12px; }
+        .options { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px; }
+        .opt-btn { background: #fff; border: 2px solid #e2e8f0; color: #1e293b; padding: 18px; border-radius: 16px; cursor: pointer; font-size: 15px; font-weight: 600; }
+        .opt-btn:hover:not(:disabled) { border-color: var(--main); background: #f1f5f9; }
+        .correct { background: var(--success) !important; color: white; border-color: var(--success); }
+        .wrong { background: var(--danger) !important; color: white; border-color: var(--danger); }
+        #timer { font-size: 32px; font-weight: 800; color: var(--danger); margin: 15px 0; }
+        .stats { display: flex; justify-content: space-around; padding: 15px; background: #f1f5f9; border-radius: 15px; margin-bottom: 20px; font-weight: bold; }
+        .chart-wrap { height: 180px; display: flex; align-items: flex-end; justify-content: center; gap: 10px; margin: 40px 0; border-bottom: 2px solid #cbd5e1; }
+        .bar { width: 35px; background: var(--main); border-radius: 5px 5px 0 0; position: relative; }
+        .bar-val { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: bold; }
+        .category-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="screen-start">
+        <h1 style="color: var(--main); font-size: 32px;">🧠 Bilimdon Pro v4</h1>
+        <p>Yo'nalishni tanlang:</p>
+        <div class="category-grid">
+            <button class="btn" style="background: #6366f1;" onclick="initGame('all')">Hammasi</button>
+            <button class="btn" style="background: #f59e0b;" onclick="initGame('matem')">Matematika</button>
+            <button class="btn" style="background: #10b981;" onclick="initGame('tarix')">Tarix</button>
+            <button class="btn" style="background: #ec4899;" onclick="initGame('sport')">Sport</button>
+            <button class="btn" style="background: #8b5cf6;" onclick="initGame('geografiya')">Geografiya</button>
+            <button class="btn" style="background: #06b6d4;" onclick="initGame('mantiq')">Mantiq</button>
+        </div>
+    </div>
+
+    <div id="screen-game" class="hidden">
+        <button class="btn btn-stop" onclick="finishGame()">To'xtatish</button>
+        <div id="timer">05:00</div>
+        <div class="stats">
+            <span>Savol: <span id="count-q">0</span></span>
+            <span>To'g'ri: <span id="count-c">0</span></span>
+        </div>
+        <h2 id="q-text" style="min-height: 80px; font-size: 20px;">Savol yuklanmoqda...</h2>
+        <div class="options" id="q-options"></div>
+    </div>
+
+    <div id="screen-result" class="hidden">
+        <h2>Natija</h2>
+        <div class="stats" style="background: white; border: 1px solid #e2e8f0;">
+            <div>Jami: <br><span id="res-total">0</span></div>
+            <div>To'g'ri: <br><span id="res-correct">0</span></div>
+            <div>Aniqlik: <br><span id="res-percent">0%</span></div>
+        </div>
+        <div class="chart-wrap" id="chart"></div>
+        <button class="btn btn-start" onclick="location.reload()">Bosh sahifa</button>
+    </div>
+</div>
+
+<script>
+const questions = [
+    // MATEMATIKA (1-12)
+    {q: "7 x 8 nechaga teng?", a: ["54", "56", "62", "64"], c: "56", cat: "matem"},
+    {q: "Eng kichik tub son qaysi?", a: ["0", "1", "2", "3"], c: "2", cat: "matem"},
+    {q: "121 ning kvadrat ildizi?", a: ["10", "11", "12", "13"], c: "11", cat: "matem"},
+    {q: "3 ning kubi (3^3) nechaga teng?", a: ["9", "27", "81", "12"], c: "27", cat: "matem"},
+    {q: "To'g'ri burchak necha gradus?", a: ["45", "90", "180", "360"], c: "90", cat: "matem"},
+    {q: "Kvadratning yuzi 64 bo'lsa, uning tomoni necha?", a: ["6", "7", "8", "9"], c: "8", cat: "matem"},
+    {q: "9 ning kvadrati nechaga teng?", a: ["18", "72", "81", "90"], c: "81", cat: "matem"},
+    {q: "Bir soatda necha soniya bor?", a: ["60", "360", "3600", "600"], c: "3600", cat: "matem"},
+    {q: "15% ning 200 ga ko'paytmasi?", a: ["30", "40", "20", "50"], c: "30", cat: "matem"},
+    {q: "Uchburchakning ichki burchaklari yig'indisi?", a: ["90", "180", "270", "360"], c: "180", cat: "matem"},
+    {q: "Pi (π) sonining taqribiy qiymati?", a: ["3.12", "3.14", "3.16", "3.18"], c: "3.14", cat: "matem"},
+    {q: "Bir sutka necha daqiqa?", a: ["1200", "1440", "1500", "1600"], c: "1440", cat: "matem"},
+
+    // TARIX (13-24)
+    {q: "O'zbekiston mustaqilligi qachon e'lon qilingan?", a: ["1990", "1991", "1992", "1993"], c: "1991", cat: "tarix"},
+    {q: "Alisher Navoiy qachon tug'ilgan?", a: ["1441", "1431", "1336", "1501"], c: "1441", cat: "tarix"},
+    {q: "Amir Temur qayerda tug'ilgan?", a: ["Samarqand", "Xo'ja Ilg'or", "Buxoro", "Andijon"], c: "Xo'ja Ilg'or", cat: "tarix"},
+    {q: "Al-Xorazmiy qaysi fanga asos solgan?", a: ["Kimyo", "Algebra", "Fizika", "Tarix"], c: "Algebra", cat: "tarix"},
+    {q: "O'zbek tili qachon davlat tili maqomini olgan?", a: ["1989", "1991", "1992", "1985"], c: "1989", cat: "tarix"},
+    {q: "O'zbekiston BMTga qachon a'zo bo'lgan?", a: ["1991", "1992", "1993", "1994"], c: "1992", cat: "tarix"},
+    {q: "Zahiriddin Muhammad Bobur qachon tug'ilgan?", a: ["1483", "1441", "1336", "1501"], c: "1483", cat: "tarix"},
+    {q: "II Jahon urushi qachon tugagan?", a: ["1941", "1943", "1945", "1950"], c: "1945", cat: "tarix"},
+    {q: "Nobel mukofoti qaysi shaharda topshiriladi?", a: ["Oslo", "Stokgolm", "Parij", "London"], c: "Stokgolm", cat: "tarix"},
+    {q: "O'zbekistonning birinchi konstitutsiyasi qachon qabul qilingan?", a: ["1991", "1992", "1993", "1990"], c: "1992", cat: "tarix"},
+    {q: "Mona Liza asari hozirda qaysi muzeyda?", a: ["Britaniya", "Ermitaj", "Luvr", "Prado"], c: "Luvr", cat: "tarix"},
+    {q: "Amir Temur tug'ilgan yil?", a: ["1336", "1405", "1342", "1299"], c: "1336", cat: "tarix"},
+
+    // GEOGRAFIYA (25-36)
+    {q: "Dunyoning eng baland cho'qqisi?", a: ["Everest", "K2", "Monblan", "Kilimanjaro"], c: "Everest", cat: "geografiya"},
+    {q: "Yaponiya poytaxti qaysi?", a: ["Pekin", "Seul", "Tokio", "Bangkok"], c: "Tokio", cat: "geografiya"},
+    {q: "Eng katta okean qaysi?", a: ["Atlantika", "Hind", "Tinch", "Shimoliy"], c: "Tinch", cat: "geografiya"},
+    {q: "Nil daryosi qaysi qit'ada joylashgan?", a: ["Osiyo", "Afrika", "Amerika", "Yevropa"], c: "Afrika", cat: "geografiya"},
+    {q: "Eng kichik qit'a qaysi?", a: ["Yevropa", "Afrika", "Avstraliya", "Antarktida"], c: "Avstraliya", cat: "geografiya"},
+    {q: "Fransiya poytaxti qaysi?", a: ["Berlin", "Rim", "Parij", "Madrid"], c: "Parij", cat: "geografiya"},
+    {q: "Dunyodagi eng katta orol qaysi?", a: ["Grenlandiya", "Madagaskar", "Yava", "Islandiya"], c: "Grenlandiya", cat: "geografiya"},
+    {q: "Germaniya poytaxti qaysi?", a: ["Myunxen", "Gamburg", "Berlin", "Frankfurt"], c: "Berlin", cat: "geografiya"},
+    {q: "Dunyodagi eng uzun devor qaysi?", a: ["Berlin", "Xitoy", "Rim", "Buyuk"], c: "Xitoy", cat: "geografiya"},
+    {q: "Italiya poytaxti qaysi?", a: ["Milan", "Venetsiya", "Rim", "Napoli"], c: "Rim", cat: "geografiya"},
+    {q: "Eng ko'p aholiga ega davlat?", a: ["AQSH", "Rossiya", "Hindiston", "Xitoy"], c: "Hindiston", cat: "geografiya"},
+    {q: "Amazonka daryosi qaysi okeanga quyiladi?", a: ["Tinch", "Atlantika", "Hind", "Shimoliy"], c: "Atlantika", cat: "geografiya"},
+
+    // SPORT (37-48)
+    {q: "Futbol bo'yicha 2022-yilgi jahon chempioni?", a: ["Fransiya", "Braziliya", "Argentina", "Xorvatiya"], c: "Argentina", cat: "sport"},
+    {q: "Shaxmat taxtasida nechta katak bor?", a: ["32", "64", "100", "48"], c: "64", cat: "sport"},
+    {q: "Olimpiada har necha yilda bo'ladi?", a: ["2", "3", "4", "5"], c: "4", cat: "sport"},
+    {q: "Cristiano Ronaldo qaysi davlatdan?", a: ["Ispaniya", "Portugaliya", "Braziliya", "Fransiya"], c: "Portugaliya", cat: "sport"},
+    {q: "Boks raundi necha daqiqa davom etadi?", a: ["2", "3", "4", "5"], c: "3", cat: "sport"},
+    {q: "Pele necha marta jahon chempioni bo'lgan?", a: ["1", "2", "3", "4"], c: "3", cat: "sport"},
+    {q: "Futbolda 'Oltin to'p'ni eng ko'p olgan kim?", a: ["Ronaldo", "Messi", "Pele", "Zidan"], c: "Messi", cat: "sport"},
+    {q: "Shaxmatda eng kuchli figura qaysi?", a: ["Shoh", "Ot", "Farzin", "Fil"], c: "Farzin", cat: "sport"},
+    {q: "Olimpiada o'yinlarining vatani qayer?", a: ["Italiya", "Gretsiya", "Misr", "Xitoy"], c: "Gretsiya", cat: "sport"},
+    {q: "Futbol o'yini necha daqiqa davom etadi?", a: ["80", "90", "100", "45"], c: "90", cat: "sport"},
+    {q: "Olimpiada halqalari necha xil rangda?", a: ["3", "4", "5", "6"], c: "5", cat: "sport"},
+    {q: "Shaxmat bo'yicha amaldagi jahon chempioni (2024)?", a: ["Magnus Karlsen", "Ding Liren", "Gukesh", "Nakamura"], c: "Ding Liren", cat: "sport"},
+
+    // MANTIQ VA FAN (49-60)
+    {q: "Suvning kimyoviy formulasi qanday?", a: ["CO2", "H2O", "O2", "NaCl"], c: "H2O", cat: "mantiq"},
+    {q: "Inson tanasida nechta suyak bor?", a: ["150", "206", "300", "250"], c: "206", cat: "mantiq"},
+    {q: "Qizil sayyora deb qaysi sayyora ataladi?", a: ["Mars", "Venera", "Saturn", "Yupiter"], c: "Mars", cat: "mantiq"},
+    {q: "Facebook asoschisi kim?", a: ["Stiv Jobs", "Bill Geyts", "Mark Sukerberg", "Elon Mask"], c: "Mark Sukerberg", cat: "mantiq"},
+    {q: "Telefonni kim ixtiro qilgan?", a: ["Edison", "Aleksandr Bell", "Tesla", "Nyuton"], c: "Aleksandr Bell", cat: "mantiq"},
+    {q: "Eng qattiq tabiiy mineral qaysi?", a: ["Temir", "Oltin", "Olmos", "Marmar"], c: "Olmos", cat: "mantiq"},
+    {q: "Gidrogen nima?", a: ["Vodorod", "Azot", "Kislorod", "Uglerod"], c: "Vodorod", cat: "mantiq"},
+    {q: "Inson tanasidagi eng katta organ qaysi?", a: ["Yurak", "O'pka", "Teri", "Jigar"], c: "Teri", cat: "mantiq"},
+    {q: "Qaysi metall suyuq holatda bo'ladi?", a: ["Oltin", "Kumush", "Simob", "Mis"], c: "Simob", cat: "mantiq"},
+    {q: "Bir gigabayt necha megabaytga teng?", a: ["512", "1000", "1024", "2048"], c: "1024", cat: "mantiq"},
+    {q: "Qaysi vitamin quyosh nuri orqali olinadi?", a: ["A", "B", "C", "D"], c: "D", cat: "mantiq"},
+    {q: "Yer sharining necha foizi suv bilan qoplangan?", a: ["50%", "61%", "71%", "81%"], c: "71%", cat: "mantiq"},
+    // MATEMATIKA (61-72)
+    {q: "15 ning kvadrati nechaga teng?", a: ["225", "250", "215", "195"], c: "225", cat: "matem"},
+    {q: "Doiraning yuzi formulasi qaysi?", a: ["2πr", "πr²", "ah/2", "a²"], c: "πr²", cat: "matem"},
+    {q: "Eng kichik uch xonali son?", a: ["100", "111", "999", "101"], c: "100", cat: "matem"},
+    {q: "1000 ning 25 foizi necha?", a: ["200", "250", "300", "150"], c: "250", cat: "matem"},
+    {q: "To'g'ri to'rtburchak perimetri?", a: ["a*b", "2*(a+b)", "a+b", "a²"], c: "2*(a+b)", cat: "matem"},
+    {q: "5 ning to'rtinchi darajasi (5^4)?", a: ["125", "500", "625", "25"], c: "625", cat: "matem"},
+    {q: "1 kg necha gramm?", a: ["100", "500", "1000", "10"], c: "1000", cat: "matem"},
+    {q: "72 : 8 nechaga teng?", a: ["7", "8", "9", "6"], c: "9", cat: "matem"},
+    {q: "O'nli sanoq sistemasida nechta raqam bor?", a: ["9", "10", "11", "8"], c: "10", cat: "matem"},
+    {q: "Tub sonni toping:", a: ["4", "9", "13", "15"], c: "13", cat: "matem"},
+    {q: "1/4 qism necha foizga teng?", a: ["20%", "25%", "40%", "50%"], c: "25%", cat: "matem"},
+    {q: "180 gradusli burchak qanday ataladi?", a: ["O'tkir", "O'tmas", "Yoyiq", "To'g'ri"], c: "Yoyiq", cat: "matem"},
+
+    // TARIX (73-84)
+    {q: "Boburnoma asari muallifi kim?", a: ["Navoiy", "Bobur", "Fuzuliy", "Lutfiy"], c: "Bobur", cat: "tarix"},
+    {q: "Birinchi prezidentimiz kim?", a: ["I.Karimov", "Sh.Mirziyoyev", "Y.Oxunboboyev", "S.Rashidov"], c: "I.Karimov", cat: "tarix"},
+    {q: "Amir Temur davlati poytaxti?", a: ["Buxoro", "Samarqand", "Xiva", "Qarshi"], c: "Samarqand", cat: "tarix"},
+    {q: "Toshkent teleminorasi qachon qurilgan?", a: ["1985", "1991", "1970", "2000"], c: "1985", cat: "tarix"},
+    {q: "Buyuk ipak yo'li qayerdan boshlangan?", a: ["Xitoy", "Hindiston", "Rim", "Misr"], c: "Xitoy", cat: "tarix"},
+    {q: "Mustaqillik maydoni avval qanday atalgan?", a: ["Lenin", "Gorkiy", "Pushkin", "Navoiy"], c: "Lenin", cat: "tarix"},
+    {q: "Beruniy qaysi soha olimi?", a: ["Astronom", "Tarixchi", "Tabobat", "Hamma javob to'g'ri"], c: "Hamma javob to'g'ri", cat: "tarix"},
+    {q: "Qadimgi Misr hukmdorlari nima deb atalgan?", a: ["Xon", "Sulton", "Fir'avn", "Shoh"], c: "Fir'avn", cat: "tarix"},
+    {q: "Dunyodagi birinchi yozuv turi?", a: ["Iyeroglif", "Mismon", "Lotin", "Kirill"], c: "Mismon", cat: "tarix"},
+    {q: "Amerika qit'asini kim kashf qilgan?", a: ["Vasko da Gama", "Kolumb", "Magellan", "Kuk"], c: "Kolumb", cat: "tarix"},
+    {q: "Spartak qo'zg'oloni qayerda bo'lgan?", a: ["Gretsiya", "Rim", "Misr", "Karfagen"], c: "Rim", cat: "tarix"},
+    {q: "Islom dini qaysi asrda paydo bo'lgan?", a: ["V asr", "VI asr", "VII asr", "VIII asr"], c: "VII asr", cat: "tarix"},
+
+    // GEOGRAFIYA (85-96)
+    {q: "O'zbekistonning maydoni qancha?", a: ["447.4 ming", "448.9 ming", "444.1 ming", "450 ming"], c: "448.9 ming", cat: "geografiya"},
+    {q: "Dunyodagi eng katta ko'l (maydoni)?", a: ["Baykal", "Orol", "Kaspiy", "Ladoga"], c: "Kaspiy", cat: "geografiya"},
+    {q: "Sahroi Kabir qaysi qit'ada?", a: ["Osiyo", "Amerika", "Afrika", "Avstraliya"], c: "Afrika", cat: "geografiya"},
+    {q: "Janubiy Amerika poytaxtlaridan biri?", a: ["Madrid", "Buenos-Ayres", "Lissabon", "Luanda"], c: "Buenos-Ayres", cat: "geografiya"},
+    {q: "Quyoshga eng yaqin sayyora?", a: ["Venera", "Mars", "Merkuriy", "Yer"], c: "Merkuriy", cat: "geografiya"},
+    {q: "Rossiya poytaxti qaysi?", a: ["Kiyev", "Minsk", "Moskva", "Ostona"], c: "Moskva", cat: "geografiya"},
+    {q: "Eng sho'r dengiz qaysi?", a: ["Qizil", "O'lik", "Qora", "O'rta yer"], c: "O'lik", cat: "geografiya"},
+    {q: "Dunyodagi eng uzun daryo?", a: ["Amazonka", "Nil", "Sirdaryo", "Amudaryo"], c: "Nil", cat: "geografiya"},
+    {q: "O'zbekistonning eng uzun daryosi?", a: ["Zarafshon", "Sirdaryo", "Amudaryo", "Chirchiq"], c: "Amudaryo", cat: "geografiya"},
+    {q: "Everest cho'qqisi qaysi davlatda?", a: ["Xitoy", "Hindiston", "Nepal", "Pokiston"], c: "Nepal", cat: "geografiya"},
+    {q: "Eng katta sutemizuvchi hayvon?", a: ["Fil", "Ko'k kit", " Jirafa", "Akula"], c: "Ko'k kit", cat: "geografiya"},
+    {q: "Qaysi davlat 'Gullar mamlakati' deyiladi?", a: ["Fransiya", "Niderlandiya", "Yaponiya", "Turkiya"], c: "Niderlandiya", cat: "geografiya"},
+
+    // SPORT (97-108)
+    {q: "Basketbol o'yinida maydonda nechta o'yinchi bo'ladi?", a: ["5", "6", "11", "7"], c: "5", cat: "sport"},
+    {q: "Tennisda eng nufuzli turnir?", a: ["Uimbldon", "La Liga", "NBA", "UFC"], c: "Uimbldon", cat: "sport"},
+    {q: "O'zbekiston futbol terma jamoasi laqabi?", a: ["Arslonlar", "Bo'rilar", "Oq bo'rilar", "Lochinlar"], c: "Oq bo'rilar", cat: "sport"},
+    {q: "Qaysi sport turida 'shax' va 'mot' ishlatiladi?", a: ["Shashka", "Shaxmat", "Nardi", "Domino"], c: "Shaxmat", cat: "sport"},
+    {q: "Suv polosi qayerda o'ynaladi?", a: ["Maysada", "Suvda", "Muzda", "Zalda"], c: "Suvda", cat: "sport"},
+    {q: "Xokkay shaybasi nimadan yasalgan?", a: ["Plastik", "Rezina", "Yog'och", "Metall"], c: "Rezina", cat: "sport"},
+    {q: "Birinchi olimpiada qachon o'tkazilgan?", a: ["776-yil m.av.", "1896-yil", "1900-yil", "500-yil"], c: "776-yil m.av.", cat: "sport"},
+    {q: "Braziliya terma jamoasi necha bor jahon chempioni bo'lgan?", a: ["3", "4", "5", "6"], c: "5", cat: "sport"},
+    {q: "Eng tez yuguradigan hayvon?", a: ["Arslon", "Gepard", "Bo'ri", "Qoplon"], c: "Gepard", cat: "sport"},
+    {q: "Velosport vatani qayer?", a: ["Italiya", "Fransiya", "Angliya", "AQSH"], c: "Fransiya", cat: "sport"},
+    {q: "O'zbekistonlik birinchi olimpiada chempioni (1994)?", a: ["L.Cheryazova", "M.Abdullayev", "R.Qosimov", "A.Dokturishvili"], c: "L.Cheryazova", cat: "sport"},
+    {q: "Futbolda darvoza necha metr?", a: ["7.32m", "6.50m", "8m", "5m"], c: "7.32m", cat: "sport"},
+
+    // MANTIQ (109-120)
+    {q: "Qaysi hayvonning yuragi boshida?", a: ["Sakkizoyoq", "Qisqichbaqa", "Baliq", "Ilon"], c: "Qisqichbaqa", cat: "mantiq"},
+    {q: "Dunyodagi eng kichik qush?", a: ["Chumchuq", "Kolibri", "Qaldirg'och", "To'ti"], c: "Kolibri", cat: "mantiq"},
+    {q: "Atomning markazida nima bor?", a: ["Elektron", "Yadro", "Proton", "Neytron"], c: "Yadro", cat: "mantiq"},
+    {q: "Internet qachon paydo bo'lgan?", a: ["1969", "1980", "1990", "1955"], c: "1969", cat: "mantiq"},
+    {q: "Inson miyasining necha foizi suv?", a: ["50%", "65%", "75%", "90%"], c: "75%", cat: "mantiq"},
+    {q: "Sherlok Xolms muallifi?", a: ["Agata Kristi", "Artur Konan Doyl", "Mark Tven", "Jek London"], c: "Artur Konan Doyl", cat: "mantiq"},
+    {q: "Qaysi qush orqaga ucha oladi?", a: ["Burgut", "Kolibri", "Chumchuq", "Laylak"], c: "Kolibri", cat: "mantiq"},
+    {q: "Olmos nimadan tashkil topgan?", a: ["Kalsiy", "Uglerod", "Kremniy", "Magniy"], c: "Uglerod", cat: "mantiq"},
+    {q: "Yurak nechta kameradan iborat?", a: ["2", "3", "4", "5"], c: "4", cat: "mantiq"},
+    {q: "Yulduzlar turkumi nechta?", a: ["12", "50", "88", "100"], c: "88", cat: "mantiq"},
+    {q: "Bir asr necha yil?", a: ["50", "100", "500", "1000"], c: "100", cat: "mantiq"},
+    {q: "Eng qimmat ziravor qaysi?", a: ["Murch", "Shafran", "Zanjabil", "Dolchin"], c: "Shafran", cat: "mantiq"},
+    // QOLGAN SAVOLLAR (121-150)
+    {q: "Braziliya poytaxti qaysi?", a: ["Rio-de-Janeyro", "Braziliya", "San-Paulu", "Salvador"], c: "Braziliya", cat: "geografiya"},
+    {q: "O'zbekistonning birinchi konstitutsiyasi qachon?", a: ["1991", "1992", "1993", "1990"], c: "1992", cat: "tarix"},
+    {q: "Eng qadimgi yozuv ashyosi?", a: ["Papirus", "Loy taxtacha", "Pergament", "Qog'oz"], c: "Loy taxtacha", cat: "tarix"},
+    {q: "Yer o'z o'qi atrofida qanday tezlikda aylanadi?", a: ["1000 km/h", "1670 km/h", "3000 km/h", "500 km/h"], c: "1670 km/h", cat: "mantiq"},
+    {q: "Eng baland sharshara qaysi?", a: ["Niagara", "Anxel", "Viktoriya", "Iguasu"], c: "Anxel", cat: "geografiya"},
+    {q: "Inson tanasidagi eng kuchli muskul?", a: ["Yurak", "Jag' muskuli", "Oyoq", "Til"], c: "Jag' muskuli", cat: "mantiq"},
+    {q: "Qaysi sayyora Quyoshni eng tez aylanadi?", a: ["Venera", "Merkuriy", "Mars", "Yer"], c: "Merkuriy", cat: "mantiq"},
+    {q: "Birinchi kompyuter sichqonchasi nimadan?", a: ["Plastik", "Metall", "Yog'och", "Shisha"], c: "Yog'och", cat: "mantiq"},
+    {q: "Nobel mukofoti qayerda topshiriladi?", a: ["Oslo", "Stokgolm", "Parij", "London"], c: "Stokgolm", cat: "tarix"},
+    {q: "O'lik dengiz qaysi davlatlar chegarasida?", a: ["Isroil-Iordaniya", "Misr-Liviya", "Turkiya-Gretsiya", "Eron-Iroq"], c: "Isroil-Iordaniya", cat: "geografiya"},
+    {q: "Qaysi metall zanglamaydi?", a: ["Temir", "Mis", "Oltin", "Alyuminiy"], c: "Oltin", cat: "mantiq"},
+    {q: "Mona Liza asari qayerda?", a: ["Britaniya", "Ermitaj", "Luvr", "Prado"], c: "Luvr", cat: "tarix"},
+    {q: "Bir kunda necha soniya bor?", a: ["3600", "43200", "86400", "100000"], c: "86400", cat: "matem"},
+    {q: "Qaysi vitamin quyoshdan olinadi?", a: ["A", "B12", "C", "D"], c: "D", cat: "mantiq"},
+    {q: "Eng katta shahar (maydoni)?", a: ["Tokio", "Nyu-York", "Chunsin", "Shanxay"], c: "Chunsin", cat: "geografiya"},
+    {q: "Eng uzun umr ko'radigan hayvon?", a: ["Fil", "Grenlandiya akulasi", "Toshbaqa", "Kit"], c: "Grenlandiya akulasi", cat: "mantiq"},
+    {q: "Matematikada 'pi' sonining qiymati?", a: ["3.12", "3.14", "3.16", "3.18"], c: "3.14", cat: "matem"},
+    {q: "Qaysi davlat 'G'arbiy darvoza' deyiladi?", a: ["Turkiya", "Marokash", "Ispaniya", "Gretsiya"], c: "Marokash", cat: "geografiya"},
+    {q: "Inson tanasidagi eng kichik suyak?", a: ["Barmoqda", "Burunda", "Quloqda", "Tishda"], c: "Quloqda", cat: "mantiq"},
+    {q: "121 ning kvadrat ildizi?", a: ["10", "11", "12", "13"], c: "11", cat: "matem"},
+    {q: "Avstraliya poytaxti?", a: ["Sidney", "Melburn", "Kanberra", "Pert"], c: "Kanberra", cat: "geografiya"},
+    {q: "Qaysi qush orqaga ucha oladi?", a: ["Burgut", "Kolibri", "Chumchuq", "Laylak"], c: "Kolibri", cat: "mantiq"},
+    {q: "Dunyodagi eng katta qush?", a: ["Pingvin", "Tuyaqush", "Emu", "Burgut"], c: "Tuyaqush", cat: "mantiq"},
+    {q: "9 ning kvadrati?", a: ["18", "72", "81", "90"], c: "81", cat: "matem"},
+    {q: "Eng ko'p vaqt mintaqasiga ega davlat?", a: ["Rossiya", "AQSH", "Fransiya", "Xitoy"], c: "Fransiya", cat: "geografiya"},
+    {q: "Shaxmatda eng kuchli figura?", a: ["Shoh", "Ot", "Farzin", "Fil"], c: "Farzin", cat: "sport"},
+    {q: "Bir sutka necha daqiqa?", a: ["1200", "1440", "1500", "1600"], c: "1440", cat: "matem"},
+    {q: "Italiya poytaxti?", a: ["Milan", "Venetsiya", "Rim", "Napoli"], c: "Rim", cat: "geografiya"},
+    {q: "Yerning tabiiy yo'ldoshi?", a: ["Quyosh", "Oy", "Mars", "Venera"], c: "Oy", cat: "mantiq"},
+    {q: "7 x 8?", a: ["54", "56", "62", "64"], c: "56", cat: "matem"}
+];
+
+// O'YINNING ASOSIY FUNKSIYALARI
+const playBeep = (freq) => {
+    const context = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = context.createOscillator();
+    const g = context.createGain();
+    osc.connect(g); g.connect(context.destination);
+    osc.frequency.value = freq;
+    osc.start();
+    g.gain.exponentialRampToValueAtTime(0.00001, context.currentTime + 0.5);
+    osc.stop(context.currentTime + 0.5);
+};
+
+let score = 0, totalAsked = 0, timeLeft = 300, timerId, gameActive = false, currentQs = [];
+
+function initGame(category) {
+    currentQs = category === 'all' ? [...questions] : questions.filter(q => q.cat === category);
+    if(currentQs.length === 0) return alert("Bu bo'limda savol yo'q!");
+    
+    currentQs.sort(() => Math.random() - 0.5);
+    document.getElementById('screen-start').classList.add('hidden');
+    document.getElementById('screen-game').classList.remove('hidden');
+    gameActive = true;
+    startTimer();
+    renderQuestion();
+}
+
+function startTimer() {
+    timerId = setInterval(() => {
+        timeLeft--;
+        let m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+        let s = (timeLeft % 60).toString().padStart(2, '0');
+        document.getElementById('timer').innerText = `${m}:${s}`;
+        if(timeLeft <= 0) finishGame();
+    }, 1000);
+}
+
+function renderQuestion() {
+    if(!gameActive) return;
+    const q = currentQs[totalAsked % currentQs.length];
+    document.getElementById('q-text').innerText = q.q;
+    const container = document.getElementById('q-options');
+    container.innerHTML = '';
+    
+    q.a.forEach(opt => {
+        const b = document.createElement('button');
+        b.className = 'opt-btn';
+        b.innerText = opt;
+        b.onclick = () => {
+            const btns = document.querySelectorAll('.opt-btn');
+            btns.forEach(btn => btn.disabled = true);
+            if(opt === q.c) {
+                b.classList.add('correct'); score++; playBeep(800);
+            } else {
+                b.classList.add('wrong'); playBeep(200);
+                btns.forEach(btn => { if(btn.innerText === q.c) btn.classList.add('correct'); });
+            }
+            totalAsked++;
+            document.getElementById('count-q').innerText = totalAsked;
+            document.getElementById('count-c').innerText = score;
+            setTimeout(renderQuestion, 800);
+        };
+        container.appendChild(b);
+    });
+}
+
+function finishGame() {
+    gameActive = false; clearInterval(timerId);
+    document.getElementById('screen-game').classList.add('hidden');
+    document.getElementById('screen-result').classList.remove('hidden');
+    const p = totalAsked > 0 ? Math.round((score/totalAsked)*100) : 0;
+    document.getElementById('res-total').innerText = totalAsked;
+    document.getElementById('res-correct').innerText = score;
+    document.getElementById('res-percent').innerText = p + "%";
+    
+    // MUALLIF MA'LUMOTI QO'SHILISHI
+    const footer = document.createElement('div');
+    footer.style = "margin-top:25px; font-size:12px; color:#94a3b8; border-top:1px solid #e2e8f0; padding-top:10px;";
+    footer.innerHTML = "Dastur <b>Ibrohim Toshpo'latov</b> tomonidan yaratildi.<br>Yaratishda <b>Google Gemini AI</b> yordam berdi.";
+    document.getElementById('screen-result').appendChild(footer);
+    
+    updateChart(p);
+}
+
+function updateChart(newP) {
+    let history = JSON.parse(localStorage.getItem('quiz_v4_h') || "[]");
+    history.push({v: newP, d: new Date().toLocaleDateString('uz', {day:'numeric', month:'short'})});
+    if(history.length > 7) history.shift();
+    localStorage.setItem('quiz_v4_h', JSON.stringify(history));
+    const chart = document.getElementById('chart');
+    chart.innerHTML = '';
+    history.forEach(i => {
+        const b = document.createElement('div');
+        b.className = 'bar'; b.style.height = i.v + "%";
+        b.innerHTML = `<span class="bar-val">${i.v}%</span>`;
+        chart.appendChild(b);
+    });
+}
+</script>
+</body>
+</html>
